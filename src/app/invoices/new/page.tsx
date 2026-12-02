@@ -253,7 +253,7 @@ export default function NewInvoicePage() {
                     <input
                       type="number"
                       min="0"
-                      step="100"
+                      step="any"
                       value={item.rate}
                       onChange={(e) => handleItemChange(idx, 'rate', e.target.value)}
                       placeholder="Rate (₹)"

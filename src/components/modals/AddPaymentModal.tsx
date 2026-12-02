@@ -204,7 +204,7 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
               <input
                 type="number"
                 min="1"
-                step="100"
+                step="any"
                 required
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
