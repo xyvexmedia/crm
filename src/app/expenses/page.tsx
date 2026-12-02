@@ -7,6 +7,7 @@ import {
   Search,
   Plus,
   Trash2,
+  Pencil,
   Paperclip,
   Calendar,
   Building,
@@ -26,7 +27,7 @@ import {
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useData } from '@/context/data-context';
 import { formatCurrency, formatDate } from '@/lib/formatters';
-import { ExpenseType, ExpenseCategory } from '@/types';
+import { Expense, ExpenseType, ExpenseCategory } from '@/types';
 import { AddExpenseModal } from '@/components/modals/AddExpenseModal';
 import { DeleteConfirmDialog } from '@/components/modals/DeleteConfirmDialog';
 
@@ -39,6 +40,7 @@ export default function ExpensesPage() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [addExpenseOpen, setAddExpenseOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Expense | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; desc: string; amount: number } | null>(null);
 
   // Filtered expenses
@@ -257,13 +259,35 @@ export default function ExpensesPage() {
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-bold font-mono text-rose-400 block">
-                        -{formatCurrency(exp.amount)}
-                      </span>
-                      <span className="text-[10px] text-zinc-500 block mt-0.5">
-                        {formatDate(exp.expense_date)}
-                      </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <span className="text-xs font-bold font-mono text-rose-400 block">
+                          -{formatCurrency(exp.amount)}
+                        </span>
+                        <span className="text-[10px] text-zinc-500 block mt-0.5">
+                          {formatDate(exp.expense_date)}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => setEditTarget(exp)}
+                        className="w-7 h-7 rounded-full bg-white/[0.05] hover:bg-white/[0.12] flex items-center justify-center text-zinc-400 hover:text-white transition shrink-0"
+                        aria-label="Edit expense"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() =>
+                          setDeleteTarget({
+                            id: exp.id,
+                            desc: exp.description,
+                            amount: exp.amount,
+                          })
+                        }
+                        className="w-7 h-7 rounded-full bg-white/[0.05] hover:bg-rose-500/10 flex items-center justify-center text-zinc-400 hover:text-rose-400 transition shrink-0"
+                        aria-label="Delete expense"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -503,19 +527,28 @@ export default function ExpensesPage() {
                           <span className="text-xs text-zinc-400">{expense.payment_method}</span>
                         </td>
                         <td className="text-right">
-                          <button
-                            onClick={() =>
-                              setDeleteTarget({
-                                id: expense.id,
-                                desc: expense.description,
-                                amount: expense.amount,
-                              })
-                            }
-                            className="p-1.5 rounded-md hover:bg-rose-500/10 text-zinc-400 hover:text-rose-400 transition"
-                            title="Delete Expense"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => setEditTarget(expense)}
+                              className="p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white transition"
+                              title="Edit Expense"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() =>
+                                setDeleteTarget({
+                                  id: expense.id,
+                                  desc: expense.description,
+                                  amount: expense.amount,
+                                })
+                              }
+                              className="p-1.5 rounded-md hover:bg-rose-500/10 text-zinc-400 hover:text-rose-400 transition"
+                              title="Delete Expense"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -528,8 +561,12 @@ export default function ExpensesPage() {
       </div>
 
       <AddExpenseModal
-        isOpen={addExpenseOpen}
-        onClose={() => setAddExpenseOpen(false)}
+        isOpen={addExpenseOpen || !!editTarget}
+        onClose={() => {
+          setAddExpenseOpen(false);
+          setEditTarget(null);
+        }}
+        editExpense={editTarget}
       />
 
       <DeleteConfirmDialog

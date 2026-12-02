@@ -46,6 +46,9 @@ export default function EditClientPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Only re-sync the form when we switch to a different client (or the
+  // client first loads) — not on every background data refresh, so an
+  // in-progress edit is never clobbered by a realtime refetch.
   useEffect(() => {
     if (client) {
       setCompanyName(client.company_name);
@@ -54,12 +57,12 @@ export default function EditClientPage() {
       setWhatsapp(client.whatsapp || client.phone || '');
       setEmail(client.email || '');
       setLocation(client.location || client.address || '');
-      setTotalBudget(client.total_budget ? client.total_budget.toString() : '');
+      setTotalBudget(client.total_budget != null ? client.total_budget.toString() : '');
       setBillingDate(client.billing_date || '');
       setStatus(client.status);
       setNotes(client.notes || '');
     }
-  }, [client]);
+  }, [client?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!client) {
     return (
@@ -82,6 +85,11 @@ export default function EditClientPage() {
       return;
     }
 
+    const parsedBudget = Number(totalBudget);
+    const totalBudgetValue = totalBudget.trim() === '' || Number.isNaN(parsedBudget)
+      ? (client.total_budget ?? 0)
+      : parsedBudget;
+
     setLoading(true);
     setError('');
 
@@ -95,7 +103,7 @@ export default function EditClientPage() {
         email: email.trim(),
         location: location.trim() || undefined,
         address: location.trim() || undefined,
-        total_budget: Number(totalBudget) || client.total_budget || 0,
+        total_budget: totalBudgetValue,
         billing_date: billingDate || undefined,
         status,
         notes: notes.trim(),

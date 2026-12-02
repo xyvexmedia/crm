@@ -3,20 +3,23 @@
 import React, { useState, useEffect } from 'react';
 import { X, CreditCard, ArrowDownLeft } from 'lucide-react';
 import { useData } from '@/context/data-context';
-import { PaymentType, PaymentMethod } from '@/types';
+import { Payment, PaymentType, PaymentMethod } from '@/types';
 
 interface AddPaymentModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultClientId?: string;
+  editPayment?: Payment | null;
 }
 
 export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
   isOpen,
   onClose,
   defaultClientId,
+  editPayment,
 }) => {
-  const { clients, projects, addPayment } = useData();
+  const { clients, projects, addPayment, updatePayment } = useData();
+  const isEditing = !!editPayment;
 
   const [clientId, setClientId] = useState(defaultClientId || (clients[0]?.id || ''));
   const [projectId, setProjectId] = useState('');
@@ -40,6 +43,31 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
     };
   }, [isOpen]);
 
+  // Sync form fields when the modal is opened (not on every background
+  // data refresh, so an in-progress edit is never clobbered by a realtime refetch)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (editPayment) {
+      setClientId(editPayment.client_id);
+      setProjectId(editPayment.project_id || '');
+      setAmount(editPayment.amount.toString());
+      setPaymentType(editPayment.payment_type);
+      setPaymentMethod(editPayment.payment_method);
+      setPaymentDate(editPayment.payment_date);
+      setNotes(editPayment.notes || '');
+    } else {
+      setClientId(defaultClientId || (clients[0]?.id || ''));
+      setProjectId('');
+      setAmount('');
+      setPaymentType('partial');
+      setPaymentMethod('UPI');
+      setPaymentDate(new Date().toISOString().split('T')[0]);
+      setNotes('');
+    }
+    setError('');
+  }, [isOpen, editPayment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!isOpen) return null;
 
   const clientProjects = projects.filter((p) => p.client_id === clientId);
@@ -60,18 +88,30 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
     setError('');
 
     try {
-      await addPayment({
-        client_id: clientId,
-        project_id: projectId || undefined,
-        amount: amountNum,
-        payment_type: paymentType,
-        payment_method: paymentMethod,
-        payment_date: paymentDate,
-        notes: notes.trim(),
-      });
+      if (isEditing && editPayment) {
+        await updatePayment(editPayment.id, {
+          client_id: clientId,
+          project_id: projectId || undefined,
+          amount: amountNum,
+          payment_type: paymentType,
+          payment_method: paymentMethod,
+          payment_date: paymentDate,
+          notes: notes.trim(),
+        });
+      } else {
+        await addPayment({
+          client_id: clientId,
+          project_id: projectId || undefined,
+          amount: amountNum,
+          payment_type: paymentType,
+          payment_method: paymentMethod,
+          payment_date: paymentDate,
+          notes: notes.trim(),
+        });
+      }
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to record payment');
+      setError(err.message || `Failed to ${isEditing ? 'update' : 'record'} payment`);
     } finally {
       setLoading(false);
     }
@@ -92,10 +132,10 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-white tracking-tight">
-                Record Client Payment
+                {isEditing ? 'Edit Client Payment' : 'Record Client Payment'}
               </h2>
               <p className="text-[11px] text-zinc-400">
-                Log realized revenue received from client
+                {isEditing ? 'Update the details of this payment record' : 'Log realized revenue received from client'}
               </p>
             </div>
           </div>
@@ -243,7 +283,11 @@ export const AddPaymentModal: React.FC<AddPaymentModalProps> = ({
               className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:brightness-110 active:scale-95 text-white text-xs font-bold shadow-[0_4px_20px_rgba(16,185,129,0.35)] transition flex items-center gap-1.5 disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4" />
-              <span>{loading ? 'Recording...' : 'Record Payment'}</span>
+              <span>
+                {loading
+                  ? (isEditing ? 'Saving...' : 'Recording...')
+                  : (isEditing ? 'Save Changes' : 'Record Payment')}
+              </span>
             </button>
           </div>
         </form>

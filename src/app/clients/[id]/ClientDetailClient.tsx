@@ -87,21 +87,23 @@ export default function ClientDetailPage() {
   const [editNotes, setEditNotes] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Sync edit form with client data
+  // Sync edit form with client data whenever the edit modal is opened (not on
+  // every background data refresh) so an in-progress edit is never clobbered
+  // by a realtime refetch triggered elsewhere while the modal is open.
   React.useEffect(() => {
-    if (client) {
+    if (client && editModalOpen) {
       setEditCompanyName(client.company_name || client.name || '');
       setEditContactPerson(client.contact_person || '');
       setEditPhone(client.phone || '');
       setEditWhatsapp(client.whatsapp || client.phone || '');
       setEditEmail(client.email || '');
       setEditLocation(client.location || client.address || '');
-      setEditBudget(client.total_budget?.toString() || '');
+      setEditBudget(client.total_budget != null ? client.total_budget.toString() : '');
       setEditBillingDate(client.billing_date || '');
       setEditStatus(client.status || 'active');
       setEditNotes(client.notes || '');
     }
-  }, [client]);
+  }, [editModalOpen, client?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isLoading && !client) {
     return (
@@ -208,6 +210,11 @@ export default function ClientDetailPage() {
     e.preventDefault();
     setIsUpdating(true);
     try {
+      const parsedBudget = Number(editBudget);
+      const budgetValue = editBudget.trim() === '' || Number.isNaN(parsedBudget)
+        ? (client.total_budget ?? 0)
+        : parsedBudget;
+
       await updateClient(client.id, {
         company_name: editCompanyName.trim() || client.company_name,
         name: editCompanyName.trim() || client.name,
@@ -217,7 +224,7 @@ export default function ClientDetailPage() {
         email: editEmail.trim(),
         location: editLocation.trim() || undefined,
         address: editLocation.trim() || undefined,
-        total_budget: Number(editBudget) || client.total_budget || 0,
+        total_budget: budgetValue,
         billing_date: editBillingDate || undefined,
         status: editStatus,
         notes: editNotes.trim() || undefined,

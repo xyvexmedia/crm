@@ -3,13 +3,14 @@
 import React, { useState, useEffect } from 'react';
 import { X, Receipt, Upload, Paperclip } from 'lucide-react';
 import { useData } from '@/context/data-context';
-import { ExpenseType, ExpenseCategory, PaymentMethod } from '@/types';
+import { Expense, ExpenseType, ExpenseCategory, PaymentMethod } from '@/types';
 
 interface AddExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultClientId?: string;
   defaultType?: ExpenseType;
+  editExpense?: Expense | null;
 }
 
 const CLIENT_CATEGORIES: ExpenseCategory[] = [
@@ -41,8 +42,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   onClose,
   defaultClientId,
   defaultType = 'client',
+  editExpense,
 }) => {
-  const { clients, projects, addExpense } = useData();
+  const { clients, projects, addExpense, updateExpense } = useData();
+  const isEditing = !!editExpense;
 
   const [expenseType, setExpenseType] = useState<ExpenseType>(
     defaultClientId ? 'client' : defaultType
@@ -78,6 +81,44 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
       document.body.style.overflow = originalOverflow;
     };
   }, [isOpen]);
+
+  // Sync form fields when the modal is opened (not on every background
+  // data refresh, so an in-progress edit is never clobbered by a realtime refetch)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (editExpense) {
+      setExpenseType(editExpense.expense_type);
+      setClientId(editExpense.client_id || defaultClientId || (clients[0]?.id || ''));
+      setProjectId(editExpense.project_id || '');
+      setCategory(editExpense.category);
+      setAmount(editExpense.amount.toString());
+      setExpenseDate(editExpense.expense_date);
+      setPaymentMethod(editExpense.payment_method);
+      setDescription(editExpense.description || '');
+      setVendor(editExpense.vendor || '');
+      setCampaign(editExpense.campaign || '');
+      setAdAccount(editExpense.ad_account || '');
+      setHostingPlan(editExpense.hosting_plan || '');
+      setRenewalDate(editExpense.renewal_date || '');
+    } else {
+      const initialType = defaultClientId ? 'client' : defaultType;
+      setExpenseType(initialType);
+      setClientId(defaultClientId || (clients[0]?.id || ''));
+      setProjectId('');
+      setCategory(initialType === 'client' ? 'Meta Ads' : 'Hosting');
+      setAmount('');
+      setExpenseDate(new Date().toISOString().split('T')[0]);
+      setPaymentMethod('UPI');
+      setDescription('');
+      setVendor('');
+      setCampaign('');
+      setAdAccount('');
+      setHostingPlan('');
+      setRenewalDate('');
+    }
+    setError('');
+  }, [isOpen, editExpense?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!isOpen) return null;
 
@@ -116,7 +157,7 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
     setError('');
 
     try {
-      await addExpense({
+      const payload = {
         expense_type: expenseType,
         client_id: expenseType === 'client' ? clientId : null,
         project_id: expenseType === 'client' && projectId ? projectId : null,
@@ -131,11 +172,17 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
         renewal_date: renewalDate || undefined,
         description: description.trim() || `${category} expenditure`,
         receipt_url: receiptFileName ? `/receipts/${receiptFileName}` : undefined,
-      });
+      };
+
+      if (isEditing && editExpense) {
+        await updateExpense(editExpense.id, payload);
+      } else {
+        await addExpense(payload);
+      }
 
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to record expense');
+      setError(err.message || `Failed to ${isEditing ? 'update' : 'record'} expense`);
     } finally {
       setLoading(false);
     }
@@ -156,10 +203,10 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-white tracking-tight">
-                Add Expense
+                {isEditing ? 'Edit Expense' : 'Add Expense'}
               </h2>
               <p className="text-[11px] text-zinc-400">
-                Record advertising, production, media buying, or operating overhead
+                {isEditing ? 'Update this expense record' : 'Record advertising, production, media buying, or operating overhead'}
               </p>
             </div>
           </div>
@@ -442,7 +489,11 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
               className="py-2.5 px-5 rounded-xl bg-gradient-to-r from-purple-600 to-purple-700 hover:brightness-110 active:scale-95 text-white text-xs font-bold shadow-[0_4px_20px_rgba(168,85,247,0.35)] transition flex items-center gap-1.5 disabled:opacity-50"
             >
               <Receipt className="w-4 h-4" />
-              <span>{loading ? 'Adding Expense...' : 'Add Expense'}</span>
+              <span>
+                {loading
+                  ? (isEditing ? 'Saving...' : 'Adding Expense...')
+                  : (isEditing ? 'Save Changes' : 'Add Expense')}
+              </span>
             </button>
           </div>
         </form>

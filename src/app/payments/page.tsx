@@ -8,6 +8,7 @@ import {
   Plus,
   Clock,
   Trash2,
+  Pencil,
   CheckCircle2,
   AlertCircle,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import {
 import { AppLayout } from '@/components/layout/AppLayout';
 import { useData } from '@/context/data-context';
 import { formatCurrency, formatDate } from '@/lib/formatters';
+import { Payment } from '@/types';
 import { AddPaymentModal } from '@/components/modals/AddPaymentModal';
 import { DeleteConfirmDialog } from '@/components/modals/DeleteConfirmDialog';
 
@@ -109,6 +111,7 @@ export default function PaymentsPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<Payment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; amount: number } | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
@@ -447,6 +450,16 @@ export default function PaymentsPage() {
                             <button
                               onClick={() => {
                                 setOpenMenuId(null);
+                                setEditTarget(payment);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-zinc-200 hover:bg-white/[0.08] transition text-left"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit Payment
+                            </button>
+                            <button
+                              onClick={() => {
+                                setOpenMenuId(null);
                                 setDeleteTarget({ id: payment.id, amount: payment.amount });
                               }}
                               className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-rose-400 hover:bg-rose-500/10 transition text-left"
@@ -488,8 +501,12 @@ export default function PaymentsPage() {
       </div>
 
       <AddPaymentModal
-        isOpen={addPaymentOpen}
-        onClose={() => setAddPaymentOpen(false)}
+        isOpen={addPaymentOpen || !!editTarget}
+        onClose={() => {
+          setAddPaymentOpen(false);
+          setEditTarget(null);
+        }}
+        editPayment={editTarget}
       />
 
       <DeleteConfirmDialog
