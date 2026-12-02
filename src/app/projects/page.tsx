@@ -276,7 +276,7 @@ export default function ProjectsPage() {
               return (
                 <Link
                   key={project.id}
-                  href={`/projects/${project.id}`}
+                  href={`/projects/detail?id=${project.id}`}
                   className={`block bg-[#121217] border rounded-2xl p-3.5 transition active:scale-[0.99] shadow-sm relative overflow-hidden text-left ${
                     isCompleted
                       ? 'border-zinc-700/40 opacity-75'
@@ -496,7 +496,7 @@ export default function ProjectsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  router.push(`/projects/${activeProjectActions.id}`);
+                  router.push(`/projects/detail?id=${activeProjectActions.id}`);
                   setActiveProjectActions(null);
                 }}
                 className="w-full py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-left text-xs text-white flex items-center justify-between"
@@ -611,7 +611,7 @@ export default function ProjectsPage() {
                         <td>
                           <div>
                             <Link
-                              href={`/projects/${project.id}`}
+                              href={`/projects/detail?id=${project.id}`}
                               className="font-semibold text-white hover:underline flex items-center gap-1"
                             >
                               {project.name}
@@ -626,7 +626,7 @@ export default function ProjectsPage() {
                         <td>
                           {client ? (
                             <Link
-                              href={`/clients/${client.id}`}
+                              href={`/clients/detail?id=${client.id}`}
                               className="text-xs text-zinc-300 hover:text-white hover:underline"
                             >
                               {client.company_name}
@@ -687,7 +687,7 @@ export default function ProjectsPage() {
                         <td className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             <Link
-                              href={`/projects/${project.id}`}
+                              href={`/projects/detail?id=${project.id}`}
                               className="p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white transition"
                               title="View Project"
                             >

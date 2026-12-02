@@ -211,7 +211,7 @@ export default function RevenuePage() {
                         <td>
                           {client ? (
                             <Link
-                              href={`/clients/${client.id}`}
+                              href={`/clients/detail?id=${client.id}`}
                               className="font-semibold text-white hover:underline"
                             >
                               {client.company_name}

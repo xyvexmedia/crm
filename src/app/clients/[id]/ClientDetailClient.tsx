@@ -793,7 +793,7 @@ export default function ClientDetailPage() {
                 return (
                   <Link
                     key={project.id}
-                    href={`/projects/${project.id}`}
+                    href={`/projects/detail?id=${project.id}`}
                     className="block bg-[#121217] hover:bg-[#16161c] border border-white/[0.08] hover:border-white/20 rounded-2xl p-4 transition active:scale-[0.99] shadow-md group"
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -1084,14 +1084,14 @@ export default function ClientDetailPage() {
                     {/* View, Download, Send buttons (Requirement #16) */}
                     <div className="flex items-center gap-2 shrink-0">
                       <Link
-                        href={`/invoices/${inv.id}`}
+                        href={`/invoices/detail?id=${inv.id}`}
                         className="py-1.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-200 hover:text-white text-xs font-semibold transition"
                       >
                         View
                       </Link>
                       <button
                         type="button"
-                        onClick={() => router.push(`/invoices/${inv.id}`)}
+                        onClick={() => router.push(`/invoices/detail?id=${inv.id}`)}
                         className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white transition"
                         title="Download / Print"
                       >
@@ -1100,14 +1100,16 @@ export default function ClientDetailPage() {
                       <button
                         type="button"
                         onClick={() => {
+                          const basePath = process.env.NODE_ENV === 'production' ? '/crm' : '';
+                          const invoiceUrl = `${window.location.origin}${basePath}/invoices/detail?id=${inv.id}`;
                           if (navigator.share) {
                             navigator.share({
                               title: `Invoice ${inv.invoice_number}`,
                               text: `Invoice for ${client.company_name} - ${formatCurrency(inv.total)}`,
-                              url: window.location.origin + `/invoices/${inv.id}`,
+                              url: invoiceUrl,
                             });
                           } else {
-                            window.open(`mailto:${client.email}?subject=Invoice ${inv.invoice_number}&body=Please find invoice details at ${window.location.origin}/invoices/${inv.id}`);
+                            window.open(`mailto:${client.email}?subject=Invoice ${inv.invoice_number}&body=Please find invoice details at ${invoiceUrl}`);
                           }
                         }}
                         className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-zinc-300 hover:text-white transition"

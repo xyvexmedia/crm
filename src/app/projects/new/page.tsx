@@ -95,7 +95,7 @@ export default function NewProjectPage() {
         }
       }
 
-      router.push(`/projects/${proj.id}`);
+      router.push(`/projects/detail?id=${proj.id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to create project');
       setLoading(false);

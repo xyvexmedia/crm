@@ -659,7 +659,7 @@ export default function DashboardPage() {
       <AddClientModal
         isOpen={addClientOpen}
         onClose={() => setAddClientOpen(false)}
-        onSuccess={(id) => router.push(`/clients/${id}`)}
+        onSuccess={(id) => router.push(`/clients/detail?id=${id}`)}
       />
 
       <AddPaymentModal

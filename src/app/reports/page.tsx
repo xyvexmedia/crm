@@ -474,7 +474,7 @@ export default function ReportsPage() {
                     <td>
                       <div>
                         <Link
-                          href={`/clients/${report.client.id}`}
+                          href={`/clients/detail?id=${report.client.id}`}
                           className="font-semibold text-white hover:underline text-xs"
                         >
                           {report.client.company_name}
@@ -513,7 +513,7 @@ export default function ReportsPage() {
                     </td>
                     <td className="text-right">
                       <Link
-                        href={`/clients/${report.client.id}`}
+                        href={`/clients/detail?id=${report.client.id}`}
                         className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white"
                       >
                         <span>Audit</span>

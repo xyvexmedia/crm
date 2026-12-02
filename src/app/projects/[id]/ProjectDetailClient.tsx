@@ -211,7 +211,7 @@ export default function ProjectDetailPage() {
         {/* 4 Action Buttons Row: Edit | Record Payment | View Client | More */}
         <div className="grid grid-cols-4 gap-2">
           <Link
-            href={`/projects/${project.id}/edit`}
+            href={`/projects/edit?id=${project.id}`}
             className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl bg-[#141419] border border-white/[0.08] active:scale-95 transition text-zinc-300 hover:text-white"
           >
             <div className="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center">
@@ -233,7 +233,7 @@ export default function ProjectDetailPage() {
 
           {client ? (
             <Link
-              href={`/clients/${client.id}`}
+              href={`/clients/detail?id=${client.id}`}
               className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-2xl bg-[#141419] border border-white/[0.08] active:scale-95 transition text-zinc-300 hover:text-white"
             >
               <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center">
@@ -531,7 +531,7 @@ export default function ProjectDetailPage() {
               <p className="text-xs text-zinc-400 mt-0.5">
                 {project.service} • Client:{' '}
                 {client ? (
-                  <Link href={`/clients/${client.id}`} className="text-white hover:underline">
+                  <Link href={`/clients/detail?id=${client.id}`} className="text-white hover:underline">
                     {client.company_name}
                   </Link>
                 ) : (
@@ -542,6 +542,13 @@ export default function ProjectDetailPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <Link
+              href={`/projects/edit?id=${project.id}`}
+              className="glass-button-secondary text-xs py-2 px-3"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </Link>
             <button
               onClick={() => setAddPaymentOpen(true)}
               className="glass-button-primary text-xs py-2 px-3"

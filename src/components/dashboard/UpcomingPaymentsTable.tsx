@@ -69,7 +69,7 @@ export const UpcomingPaymentsTable: React.FC<UpcomingPaymentsTableProps> = ({ re
                     <td>
                       <div>
                         <Link
-                          href={`/clients/${report.client.id}`}
+                          href={`/clients/detail?id=${report.client.id}`}
                           className="font-medium text-white hover:underline flex items-center gap-1.5"
                         >
                           {report.client.company_name}
@@ -119,7 +119,7 @@ export const UpcomingPaymentsTable: React.FC<UpcomingPaymentsTableProps> = ({ re
                     </td>
                     <td className="text-right">
                       <Link
-                        href={`/clients/${report.client.id}`}
+                        href={`/clients/detail?id=${report.client.id}`}
                         className="inline-flex items-center justify-center p-1.5 rounded-md hover:bg-white/10 text-zinc-400 hover:text-white transition"
                         title="View Client"
                       >

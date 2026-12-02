@@ -109,7 +109,7 @@ export default function NewInvoicePage() {
         items,
       });
 
-      router.push(`/invoices/${inv.id}`);
+      router.push(`/invoices/detail?id=${inv.id}`);
     } catch (err: any) {
       setError(err.message || 'Failed to create invoice');
       setLoading(false);
