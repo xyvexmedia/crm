@@ -251,6 +251,11 @@ export default function ClientsPage() {
                               <AlertCircle className="w-3 h-3" /> Overdue
                             </span>
                           )}
+                          {report.ledger.isRetainer && report.currentMonthPending > 0 && report.ledger.currentMonth && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                              {report.ledger.currentMonth.shortLabel.split(' ')[0]} pending {formatCurrency(report.currentMonthPending)}
+                            </span>
+                          )}
                         </div>
 
                         {/* Service Name */}
@@ -261,7 +266,7 @@ export default function ClientsPage() {
                         {/* Financial Breakdown (Requirement #2 Exact Format) */}
                         <div className="flex items-center gap-2 text-xs font-mono mt-2 flex-wrap">
                           <span className="text-zinc-200 font-semibold">
-                            {formatCurrency(report.totalBudget)} Total Budget
+                            {formatCurrency(report.totalBudget)} {report.ledger.isRetainer ? 'Billed' : 'Total Budget'}
                           </span>
                           <span className="text-zinc-600">•</span>
                           <span className="text-emerald-400 font-semibold">
@@ -284,7 +289,7 @@ export default function ClientsPage() {
                           {client.billing_date && (
                             <span className="flex items-center gap-1">
                               <Calendar className="w-3 h-3 text-zinc-500" />
-                              Next Billing: {formatDate(client.billing_date)}
+                              Next Billing: {formatDate(report.ledger.nextBillingDate || client.billing_date)}
                             </span>
                           )}
                           <span className="flex items-center gap-1">

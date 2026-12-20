@@ -70,6 +70,7 @@ export default function ClientDetailPage() {
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
+  const [paymentMonth, setPaymentMonth] = useState<string>('all');
 
   // Edit form state
   const client = clients.find((c) => c.id === clientId);
@@ -144,6 +145,24 @@ export default function ClientDetailPage() {
   const clientPayments = payments
     .filter((p) => p.client_id === clientId)
     .sort((a, b) => new Date(b.payment_date).getTime() - new Date(a.payment_date).getTime());
+  // Month-wise ledger + payment month filter
+  const ledger = report.ledger;
+  const monthOptions = [...ledger.months].reverse();
+  const selectedMonth = paymentMonth === 'all' ? null : ledger.months.find((m) => m.key === paymentMonth) || null;
+  const filteredPayments = paymentMonth === 'all'
+    ? clientPayments
+    : clientPayments.filter((p) => (p.payment_date || '').slice(0, 7) === paymentMonth);
+  const monthStatusStyle: Record<string, string> = {
+    paid: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
+    partial: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+    pending: 'bg-amber-500/15 text-amber-400 border-amber-500/25',
+    upcoming: 'bg-sky-500/15 text-sky-400 border-sky-500/25',
+    overdue: 'bg-rose-500/15 text-rose-400 border-rose-500/25',
+  };
+  const monthStatusText: Record<string, string> = {
+    paid: 'Paid', partial: 'Partly paid', pending: 'Pending', upcoming: 'Due soon', overdue: 'Overdue',
+  };
+
   const clientExpenses = expenses
     .filter((e) => e.client_id === clientId)
     .sort((a, b) => new Date(b.expense_date).getTime() - new Date(a.expense_date).getTime());
@@ -239,13 +258,21 @@ export default function ClientDetailPage() {
 
   // Handle Quick Status Change
   const handleStatusChange = async (newStatus: ClientStatus) => {
-    await updateClient(client.id, { status: newStatus });
+    try {
+      await updateClient(client.id, { status: newStatus });
+    } catch (err: any) {
+      alert(err?.message || 'Status not saved');
+    }
   };
 
   // Handle Delete Client
   const handleDelete = async () => {
-    await deleteClient(client.id);
-    router.push('/clients');
+    try {
+      await deleteClient(client.id);
+      router.push('/clients');
+    } catch (err: any) {
+      alert(err?.message || 'Delete failed');
+    }
   };
 
   return (
@@ -477,6 +504,45 @@ export default function ClientDetailPage() {
           </div>
         </div>
 
+        {/* MONTH-WISE PENDING WARNING */}
+        {(ledger.currentMonthPending > 0 || ledger.oldDues > 0) && (
+          <div className="space-y-2">
+            {ledger.currentMonth && ledger.currentMonthPending > 0 && (
+              <button
+                type="button"
+                onClick={() => { setActiveTab('payments'); setPaymentMonth(ledger.currentMonth!.key); }}
+                className={`w-full text-left rounded-2xl p-3.5 border flex items-center gap-3 shadow-md ${
+                  ledger.currentMonth.status === 'overdue'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                    : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                }`}
+              >
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">
+                    {ledger.currentMonth.label} pending: {formatCurrency(ledger.currentMonthPending)}
+                  </p>
+                  <p className="text-[11px] opacity-80">
+                    {ledger.currentMonth.status === 'overdue' ? 'Overdue since ' : 'Due on '}
+                    {formatDate(ledger.currentMonth.dueDate)} • Received {formatCurrency(ledger.currentMonth.paid)} of {formatCurrency(ledger.currentMonth.due)}
+                  </p>
+                </div>
+              </button>
+            )}
+            {ledger.oldDues > 0 && (
+              <div className="w-full rounded-2xl p-3.5 border bg-rose-500/10 border-rose-500/30 text-rose-300 flex items-center gap-3 shadow-md">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">Old dues: {formatCurrency(ledger.oldDues)}</p>
+                  <p className="text-[11px] opacity-80 truncate">
+                    {ledger.oldDueMonths.map((m) => `${m.shortLabel} ${formatCurrency(m.pending)}`).join(' • ')}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* ======================================================== */}
         {/* 6. CLIENT FINANCIAL SUMMARY: 4 Cards + Profit Calculation */}
         {/* ======================================================== */}
@@ -485,8 +551,11 @@ export default function ClientDetailPage() {
             {/* 1. Total Budget */}
             <div className="bg-[#121217] border border-white/[0.08] rounded-2xl p-4 shadow-md">
               <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider block">
-                Total Budget
+                {ledger.isRetainer ? 'Billed To Date' : 'Total Budget'}
               </span>
+              {ledger.isRetainer && (
+                <span className="text-[10px] text-zinc-500 font-mono block">{formatCurrency(ledger.monthlyFee)}/month</span>
+              )}
               <p className="text-lg sm:text-xl font-bold font-mono text-white mt-1">
                 {formatCurrency(report.totalBudget)}
               </p>
@@ -582,7 +651,7 @@ export default function ClientDetailPage() {
             <span>{formatCurrency(report.amountReceived)} received of {formatCurrency(report.totalBudget)}</span>
             {client.billing_date && (
               <span className={report.isOverdue ? 'text-rose-400 font-bold' : ''}>
-                Next Billing: {formatDate(client.billing_date)}
+                Next Billing: {formatDate(report.ledger.nextBillingDate || client.billing_date)}
               </span>
             )}
           </div>
@@ -861,31 +930,116 @@ export default function ClientDetailPage() {
         {/* ======================================================== */}
         {activeTab === 'payments' && (
           <div className="space-y-3">
-            {/* Top Summary Bar (Requirement #11) */}
-            <div className="bg-[#121217] border border-white/[0.08] rounded-2xl p-4 flex items-center justify-between shadow-md">
-              <div className="space-y-0.5 font-mono text-xs">
-                <p className="text-zinc-400">
-                  Total Received: <span className="text-emerald-400 font-bold text-sm">{formatCurrency(report.amountReceived)}</span>
-                </p>
-                <p className="text-zinc-400">
-                  Pending: <span className="text-amber-400 font-bold text-sm">{formatCurrency(report.pendingAmount)}</span>
-                </p>
+            {/* Summary + month filter */}
+            <div className="bg-[#121217] border border-white/[0.08] rounded-2xl p-4 shadow-md space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <select
+                  value={paymentMonth}
+                  onChange={(e) => setPaymentMonth(e.target.value)}
+                  className="bg-[#1a1a21] border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-rose-500/50"
+                  aria-label="Filter payments by month"
+                >
+                  <option value="all">All months</option>
+                  {monthOptions.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}{m.pending > 0 ? ` • ${formatCurrency(m.pending)} pending` : m.due > 0 ? ' • Paid' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setAddPaymentOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#991b1b] to-[#e11d48] text-white text-xs font-semibold shadow-md active:scale-95 transition"
+                >
+                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                  <span>+ Record Payment</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setAddPaymentOpen(true)}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-[#991b1b] to-[#e11d48] text-white text-xs font-semibold shadow-md active:scale-95 transition"
-              >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                <span>+ Record Payment</span>
-              </button>
+
+              {selectedMonth ? (
+                <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                  <div>
+                    <p className="text-zinc-400">{selectedMonth.shortLabel} due</p>
+                    <p className="text-white font-bold text-sm">{formatCurrency(selectedMonth.due)}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Paid</p>
+                    <p className="text-emerald-400 font-bold text-sm">{formatCurrency(selectedMonth.paid)}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Pending</p>
+                    <p className={`font-bold text-sm ${selectedMonth.status === 'overdue' ? 'text-rose-400' : 'text-amber-400'}`}>
+                      {formatCurrency(selectedMonth.pending)}
+                    </p>
+                  </div>
+                  <p className="col-span-3 text-[10px] text-zinc-500">
+                    Money received in {selectedMonth.label}: {formatCurrency(selectedMonth.received)}
+                    {selectedMonth.received !== selectedMonth.paid ? ' (older dues are cleared first)' : ''}
+                  </p>
+                </div>
+              ) : !ledger.isRetainer ? (
+                <div className="grid grid-cols-2 gap-2 font-mono text-xs">
+                  <div>
+                    <p className="text-zinc-400">Total received</p>
+                    <p className="text-emerald-400 font-bold text-sm">{formatCurrency(report.amountReceived)}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Pending</p>
+                    <p className="text-amber-400 font-bold text-sm">{formatCurrency(report.pendingAmount)}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                  <div>
+                    <p className="text-zinc-400">Total received</p>
+                    <p className="text-emerald-400 font-bold text-sm">{formatCurrency(report.amountReceived)}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">This month pending</p>
+                    <p className="text-amber-400 font-bold text-sm">{formatCurrency(ledger.currentMonthPending)}</p>
+                  </div>
+                  <div>
+                    <p className="text-zinc-400">Old dues</p>
+                    <p className={`font-bold text-sm ${ledger.oldDues > 0 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatCurrency(ledger.oldDues)}</p>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {clientPayments.length === 0 ? (
+            {/* Month-wise breakdown (All months view) */}
+            {paymentMonth === 'all' && ledger.isRetainer && ledger.months.some((m) => m.due > 0) && (
+              <div className="bg-[#121217] border border-white/[0.08] rounded-2xl p-2 shadow-md divide-y divide-white/[0.06]">
+                {monthOptions.filter((m) => m.due > 0).map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setPaymentMonth(m.key)}
+                    className="w-full flex items-center justify-between px-2.5 py-2.5 text-left hover:bg-white/[0.03] rounded-xl"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white">{m.label}</p>
+                      <p className="text-[10px] text-zinc-500 font-mono">
+                        Due {formatCurrency(m.due)} • Paid {formatCurrency(m.paid)}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${monthStatusStyle[m.status]}`}>
+                        {monthStatusText[m.status]}
+                      </span>
+                      {m.pending > 0 && (
+                        <span className="text-[10px] font-mono block mt-1 text-amber-400">{formatCurrency(m.pending)} pending</span>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {filteredPayments.length === 0 ? (
               /* Requirement #27: Empty state for payments */
               <div className="bg-[#121217] border border-dashed border-white/10 rounded-2xl p-8 text-center space-y-2.5 shadow-md">
                 <CreditCard className="w-8 h-8 text-zinc-600 mx-auto" />
-                <h4 className="text-sm font-bold text-white">No payments recorded</h4>
+                <h4 className="text-sm font-bold text-white">{paymentMonth === 'all' ? 'No payments recorded' : `No payments received in ${selectedMonth?.label || 'this month'}`}</h4>
                 <p className="text-xs text-zinc-400">
                   Record advance or milestone payments to update client revenue and profit automatically.
                 </p>
@@ -899,7 +1053,7 @@ export default function ClientDetailPage() {
               </div>
             ) : (
               <div className="space-y-2">
-                {clientPayments.map((pmt) => (
+                {filteredPayments.map((pmt) => (
                   <div
                     key={pmt.id}
                     className="bg-[#121217] border border-white/[0.08] rounded-2xl p-3.5 flex items-center justify-between shadow-sm"

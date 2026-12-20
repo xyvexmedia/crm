@@ -14,6 +14,7 @@ import {
 } from '@/types';
 import { initialNotifications, initialSettings } from '@/lib/initial-data';
 import { supabase } from '@/lib/supabase';
+import { buildClientLedger } from '@/lib/monthly-billing';
 
 interface DataContextType {
   clients: Client[];
@@ -221,15 +222,13 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const clientReports = useMemo<ClientFinancialReport[]>(() => {
     return clients.map((client) => {
       const clientProjects = projects.filter((p) => p.client_id === client.id);
-      const projectsBudget = clientProjects.reduce((sum, p) => sum + Number(p.budget || 0), 0);
-      const directBudget = Number(client.total_budget || 0);
-      const totalBudget = Math.max(directBudget, projectsBudget);
-
       const clientPayments = payments.filter((p) => p.client_id === client.id);
       const amountReceived = clientPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-      // Pending Amount = Client Budget - Total Amount Received (never negative)
-      const pendingAmount = Math.max(0, totalBudget - amountReceived);
+      // Month-wise ledger: retainers are billed every month, one-time work once
+      const ledger = buildClientLedger(client, clientProjects, clientPayments);
+      const totalBudget = ledger.billedToDate;
+      const pendingAmount = ledger.totalPending;
 
       // Client Expenses = Money spent specifically for this client
       const specificExpenses = expenses.filter((e) => e.client_id === client.id);
@@ -240,14 +239,7 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const profitMargin = amountReceived > 0 ? (clientProfit / amountReceived) * 100 : null;
       const paymentProgress = totalBudget > 0 ? Math.min(100, Math.round((amountReceived / totalBudget) * 100)) : (amountReceived > 0 ? 100 : 0);
 
-      let isOverdue = false;
-      if (client.billing_date && pendingAmount > 0) {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const billDate = new Date(client.billing_date);
-        billDate.setHours(0, 0, 0, 0);
-        isOverdue = billDate < today;
-      }
+      const isOverdue = ledger.isOverdue;
 
       return {
         client,
@@ -260,6 +252,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         paymentProgress,
         status: client.status,
         isOverdue,
+        ledger,
+        currentMonthPending: ledger.currentMonthPending,
+        oldDues: ledger.oldDues,
       };
     });
   }, [clients, projects, payments, expenses]);
@@ -332,11 +327,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .select()
         .single();
 
-      if (data && !error) {
-        newClient = data;
-      }
-    } catch (e) {
-      console.warn('Supabase insert client fallback to local:', e);
+      if (error || !data) throw new Error(error?.message || 'Could not save to database');
+      newClient = data;
+    } catch (e: any) {
+      console.error('Supabase save failed:', e);
+      throw new Error(`Not saved: ${e?.message || e}. Check your internet and try again.`);
     }
 
     const updated = [newClient, ...clients.filter(c => c.id !== newClient.id)];
@@ -359,9 +354,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateClient = async (id: string, updates: Partial<Client>) => {
     try {
-      await supabase.from('clients').update(updates).eq('id', id);
-    } catch (e) {
-      console.warn('Supabase update client error:', e);
+      const { error } = await supabase.from('clients').update(updates).eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase update client error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = clients.map((c) => (c.id === id ? { ...c, ...updates, updated_at: new Date().toISOString() } : c));
@@ -371,9 +368,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteClient = async (id: string) => {
     try {
-      await supabase.from('clients').delete().eq('id', id);
-    } catch (e) {
-      console.warn('Supabase delete client error:', e);
+      const { error } = await supabase.from('clients').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase delete client error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = clients.filter((c) => c.id !== id);
@@ -410,11 +409,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .select()
         .single();
 
-      if (data && !error) {
-        newProject = data;
-      }
-    } catch (e) {
-      console.warn('Supabase insert project error:', e);
+      if (error || !data) throw new Error(error?.message || 'Could not save to database');
+      newProject = data;
+    } catch (e: any) {
+      console.error('Supabase save failed:', e);
+      throw new Error(`Not saved: ${e?.message || e}. Check your internet and try again.`);
     }
 
     const updated = [newProject, ...projects];
@@ -425,9 +424,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateProject = async (id: string, updates: Partial<Project>) => {
     try {
-      await supabase.from('projects').update(updates).eq('id', id);
-    } catch (e) {
-      console.warn('Supabase update project error:', e);
+      const { error } = await supabase.from('projects').update(updates).eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase update project error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = projects.map((p) => (p.id === id ? { ...p, ...updates, updated_at: new Date().toISOString() } : p));
@@ -437,9 +438,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteProject = async (id: string) => {
     try {
-      await supabase.from('projects').delete().eq('id', id);
-    } catch (e) {
-      console.warn('Supabase delete project error:', e);
+      const { error } = await supabase.from('projects').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase delete project error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = projects.filter((p) => p.id !== id);
@@ -473,11 +476,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .select()
         .single();
 
-      if (data && !error) {
-        newPayment = data;
-      }
-    } catch (e) {
-      console.warn('Supabase insert payment error:', e);
+      if (error || !data) throw new Error(error?.message || 'Could not save to database');
+      newPayment = data;
+    } catch (e: any) {
+      console.error('Supabase save failed:', e);
+      throw new Error(`Not saved: ${e?.message || e}. Check your internet and try again.`);
     }
 
     const updated = [newPayment, ...payments];
@@ -501,9 +504,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updatePayment = async (id: string, updates: Partial<Payment>) => {
     try {
-      await supabase.from('payments').update(updates).eq('id', id);
-    } catch (e) {
-      console.warn('Supabase update payment error:', e);
+      const { error } = await supabase.from('payments').update(updates).eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase update payment error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = payments.map((p) => (p.id === id ? { ...p, ...updates } : p));
@@ -513,9 +518,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deletePayment = async (id: string) => {
     try {
-      await supabase.from('payments').delete().eq('id', id);
-    } catch (e) {
-      console.warn('Supabase delete payment error:', e);
+      const { error } = await supabase.from('payments').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase delete payment error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = payments.filter((p) => p.id !== id);
@@ -549,11 +556,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .select()
         .single();
 
-      if (data && !error) {
-        newExpense = data;
-      }
-    } catch (e) {
-      console.warn('Supabase insert expense error:', e);
+      if (error || !data) throw new Error(error?.message || 'Could not save to database');
+      newExpense = data;
+    } catch (e: any) {
+      console.error('Supabase save failed:', e);
+      throw new Error(`Not saved: ${e?.message || e}. Check your internet and try again.`);
     }
 
     const updated = [newExpense, ...expenses];
@@ -578,9 +585,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateExpense = async (id: string, updates: Partial<Expense>) => {
     try {
-      await supabase.from('expenses').update(updates).eq('id', id);
-    } catch (e) {
-      console.warn('Supabase update expense error:', e);
+      const { error } = await supabase.from('expenses').update(updates).eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase update expense error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = expenses.map((e) => (e.id === id ? { ...e, ...updates } : e));
@@ -590,9 +599,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteExpense = async (id: string) => {
     try {
-      await supabase.from('expenses').delete().eq('id', id);
-    } catch (e) {
-      console.warn('Supabase delete expense error:', e);
+      const { error } = await supabase.from('expenses').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase delete expense error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = expenses.filter((e) => e.id !== id);
@@ -626,7 +637,8 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .select()
         .single();
 
-      if (data && !error) {
+      if (error || !data) throw new Error(error?.message || 'Could not save to database');
+      {
         newInvoice = { ...data, items: invoiceData.items || [] };
         if (invoiceData.items && invoiceData.items.length > 0) {
           await supabase.from('invoice_items').insert(
@@ -640,8 +652,9 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           );
         }
       }
-    } catch (e) {
-      console.warn('Supabase insert invoice error:', e);
+    } catch (e: any) {
+      console.error('Supabase save failed:', e);
+      throw new Error(`Not saved: ${(e as any)?.message || e}. Check your internet and try again.`);
     }
 
     const updated = [newInvoice, ...invoices];
@@ -652,9 +665,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateInvoice = async (id: string, updates: Partial<Invoice>) => {
     try {
-      await supabase.from('invoices').update(updates).eq('id', id);
-    } catch (e) {
-      console.warn('Supabase update invoice error:', e);
+      const { error } = await supabase.from('invoices').update(updates).eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase update invoice error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = invoices.map((inv) => (inv.id === id ? { ...inv, ...updates } : inv));
@@ -664,9 +679,11 @@ export const DataProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const deleteInvoice = async (id: string) => {
     try {
-      await supabase.from('invoices').delete().eq('id', id);
-    } catch (e) {
-      console.warn('Supabase delete invoice error:', e);
+      const { error } = await supabase.from('invoices').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    } catch (e: any) {
+      console.error('Supabase delete invoice error:', e);
+      throw new Error(`Not saved: ${e?.message || e}`);
     }
 
     const updated = invoices.filter((i) => i.id !== id);

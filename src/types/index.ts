@@ -190,4 +190,7 @@ export interface ClientFinancialReport {
   paymentProgress: number;     // 0 - 100%
   status: ClientStatus;
   isOverdue: boolean;
+  ledger: import('@/lib/monthly-billing').ClientLedger;
+  currentMonthPending: number;
+  oldDues: number;
 }
